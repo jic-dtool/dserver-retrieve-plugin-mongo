@@ -17,7 +17,7 @@ dependencies = [
     "pymongo",
     "PyYAML",
     "dtoolcore>=3.18.0",
-    "dservercore"
+    "dservercore>=0.23.0"
 ]
 
 [project.optional-dependencies]

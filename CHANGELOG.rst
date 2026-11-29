@@ -4,24 +4,30 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
-[Unreleased]
-------------
+[0.5.0] - 2026-11-30
+--------------------
 
 Changed
 ^^^^^^^
 
+- **Breaking:** Dropped support for Python 3.7–3.9; minimum is now Python 3.10
+- Requires ``dservercore>=0.23.0`` (tag/annotation/README editing relies on
+  it) and ``PyYAML``
 - Build system changed from ``setuptools`` to ``hatchling`` with
   ``hatch-vcs``; the version is still derived from git tags
-- Dropped support for Python 3.7–3.9; minimum is now Python 3.10
-- Updated CI Python matrix to 3.10–3.13; updated MongoDB matrix to 5.0–8.0
+- CI tests Python 3.10–3.13 against MongoDB 5.0–8.0
+- Test MongoDB URI is configurable via the ``TEST_MONGO_URI`` environment
+  variable (default: ``mongodb://localhost:27017/``)
 
-Fixed
+Added
 ^^^^^
 
-- Test fixtures: hardcoded MongoDB URI replaced by ``TEST_MONGO_URI`` environment variable (default: ``mongodb://localhost:27017/``)
-- Test fixtures: added ``client.close()`` after ``drop_database()`` in teardown to prevent connection pool exhaustion
-- Test fixtures: removed stale ``FLASK_ENV`` key from app config (removed in Flask 3.0)
-- Config route test: URI assertion now reads from ``TEST_MONGO_URI`` environment variable
+- ``set_tags``, ``set_annotations`` and ``set_readme`` methods, used by
+  dservercore's tag, annotation and README editing routes
+- The README is additionally stored parsed as YAML under ``readme_parsed``
+  (``null`` if it is not a YAML mapping) to enable structured queries over
+  README content, e.g. by the dependency graph plugin. Datasets registered
+  with earlier versions lack this field until they are re-registered.
 
 [0.4.2]
 -------
