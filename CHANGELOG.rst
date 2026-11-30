@@ -4,6 +4,19 @@ CHANGELOG
 This project uses `semantic versioning <http://semver.org/>`_.
 This change log uses principles from `keep a changelog <http://keepachangelog.com/>`_.
 
+[0.5.1] - 2026-11-30
+--------------------
+
+Fixed
+^^^^^
+
+- Datasets whose README contains an unquoted date or timestamp (e.g.
+  ``date: 2023-01-09``) could not be registered:
+  ``bson.errors.InvalidDocument: cannot encode object: datetime.date``.
+  ``readme_parsed`` now stores dates and timestamps as ISO 8601 strings, as
+  written in the README; non-string keys and integers beyond 64 bit become
+  strings, sets become lists. The README itself is still stored verbatim
+
 [0.5.0] - 2026-11-30
 --------------------
 
