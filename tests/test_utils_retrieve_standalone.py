@@ -80,6 +80,18 @@ def create_dataset_info(base_uri, name, readme, items_content, tags, annotations
         return ds_info
 
 
+README_WITH_YAML_TYPES = """---
+description: measurements
+date: 2023-01-09
+measured_at: 2023-01-09 14:30:00
+1: integer key
+huge: 123456789012345678901234567890
+groups: !!set {a: null}
+derived_from:
+  - uuid: 11111111-2222-4333-8444-555555555555
+"""
+
+
 class _MockApp(object):
     "Class to mock a Flask app to hold a config dict."
     pass
@@ -183,3 +195,58 @@ def test_register_raises_when_metadata_too_large(tmp_mongo_db):  # NOQA
 
     with pytest.raises(ValidationError):
         mongo_retreive.register_dataset(ds_info)
+
+
+def test_parse_readme_is_bson_compatible():
+    """YAML types BSON cannot encode are converted (dates, timestamps,
+    non-string keys, integers beyond 64 bit, sets)."""
+    import bson
+    from dserver_retrieve_plugin_mongo.utils_retrieve import _parse_readme
+
+    parsed = _parse_readme(README_WITH_YAML_TYPES)
+    assert parsed["date"] == "2023-01-09"
+    assert parsed["measured_at"] == "2023-01-09T14:30:00"
+    assert parsed["1"] == "integer key"
+    assert parsed["huge"] == "123456789012345678901234567890"
+    assert parsed["groups"] == ["a"]
+    assert parsed["derived_from"] == [
+        {"uuid": "11111111-2222-4333-8444-555555555555"}]
+    bson.encode({"readme_parsed": parsed})  # must not raise
+
+    # Plain values are kept, non-mapping READMEs are not parsed.
+    assert _parse_readme("---\nn: 1\nok: true\nx: 1.5") == \
+        {"n": 1, "ok": True, "x": 1.5}
+    assert _parse_readme("just text") is None
+    assert _parse_readme(None) is None
+
+
+def test_register_readme_with_dates(tmp_mongo_db):  # NOQA
+    """A README with an unquoted date could not be registered (0.5.0)."""
+    ds_info = create_dataset_info(
+        base_uri="s3://store",
+        name="dated",
+        readme=README_WITH_YAML_TYPES,
+        items_content=["a"],
+        tags=[],
+        annotations={},
+        creator="farmer"
+    )
+
+    mongo_retrieve = MongoRetrieve()
+    app = _MockApp()
+    app.config = {
+        "RETRIEVE_MONGO_URI": MONGO_URI,
+        "RETRIEVE_MONGO_DB": tmp_mongo_db,
+        "RETRIEVE_MONGO_COLLECTION": "datasets",
+        "MONGO_URI": MONGO_URI,
+        "MONGO_DB": tmp_mongo_db,
+        "MONGO_COLLECTION": "datasets",
+    }
+    mongo_retrieve.init_app(app)
+
+    mongo_retrieve.register_dataset(ds_info)
+    assert mongo_retrieve.get_readme(ds_info["uri"]) == ds_info["readme"]
+
+    doc = MongoClient(MONGO_URI)[tmp_mongo_db]["datasets"].find_one(
+        {"uri": ds_info["uri"]})
+    assert doc["readme_parsed"]["date"] == "2023-01-09"

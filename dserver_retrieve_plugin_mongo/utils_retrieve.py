@@ -1,5 +1,7 @@
 """Mongo retrieve plugin module."""
 
+import datetime
+
 import yaml
 
 import pymongo.errors
@@ -17,23 +19,50 @@ from dserver_retrieve_plugin_mongo.config import (
     Config, CONFIG_SECRETS_TO_OBFUSCATE)
 
 
+# BSON stores signed 64-bit integers at most.
+_BSON_INT_MIN, _BSON_INT_MAX = -2**63, 2**63 - 1
+
+
+def _bson_compatible(value):
+    """Return value with the YAML types that BSON cannot encode converted.
+
+    yaml.safe_load turns unquoted dates and timestamps (``2023-01-09``) into
+    date and datetime objects, and allows non-string mapping keys, integers
+    beyond 64 bit and sets. MongoDB rejects the whole document if any of them
+    occurs (``bson.errors.InvalidDocument``). Dates and timestamps become ISO
+    8601 strings, i.e. what the README says; keys become strings; oversized
+    integers become strings; sets and tuples become lists.
+    """
+    if isinstance(value, dict):
+        return {str(k): _bson_compatible(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_bson_compatible(v) for v in value]
+    if isinstance(value, (datetime.date, datetime.datetime)):
+        return value.isoformat()
+    if (isinstance(value, int) and not isinstance(value, bool)
+            and not _BSON_INT_MIN <= value <= _BSON_INT_MAX):
+        return str(value)
+    return value
+
+
 def _parse_readme(readme):
     """Return the README parsed into a dict, or None.
 
     The README is stored verbatim as a string under 'readme'. The parsed
     representation stored under 'readme_parsed' enables structured queries
     over README content, e.g. the dependency graph plugin's
-    'readme_parsed.derived_from.uuid' dependency key.
+    'readme_parsed.derived_from.uuid' dependency key. Values MongoDB cannot
+    store are converted (see _bson_compatible).
     """
     if isinstance(readme, dict):
-        return readme
+        return _bson_compatible(readme)
     if isinstance(readme, str):
         try:
             parsed = yaml.safe_load(readme)
         except yaml.YAMLError:
             return None
         if isinstance(parsed, dict):
-            return parsed
+            return _bson_compatible(parsed)
     return None
 
 
